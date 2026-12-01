@@ -141,11 +141,11 @@ else
 fi
 
 # 1. the ARAX status endpoint
-CODE="$(http_code "${BASE}/api/arax/v1.4/status" 30)"
+CODE="$(http_code "${BASE}/api/arax/v2.0/status" 30)"
 if [ "${CODE}" = "200" ]; then
-    record "GET /api/arax/v1.4/status" "yes" "HTTP ${CODE}"
+    record "GET /api/arax/v2.0/status" "yes" "HTTP ${CODE}"
 else
-    record "GET /api/arax/v1.4/status" "no" "HTTP ${CODE}"
+    record "GET /api/arax/v2.0/status" "no" "HTTP ${CODE}"
 fi
 
 # 2. the UI index page, which apache serves from the checked out repository
@@ -160,25 +160,25 @@ else
 fi
 rm -f "${BODY_FILE}"
 
-# 3. the swagger UI. Connexion answers with a redirect on some versions, so
-# any 2xx or 3xx counts as a pass.
-CODE="$(http_code "${BASE}/api/arax/v1.4/ui/" 30)"
+# 3. the swagger docs page. FastAPI serves it at /docs; any 2xx or 3xx
+# counts as a pass.
+CODE="$(http_code "${BASE}/api/arax/v2.0/docs" 30)"
 case "${CODE}" in
     200|30[0-9])
-        record "GET /api/arax/v1.4/ui/" "yes" "HTTP ${CODE}"
+        record "GET /api/arax/v2.0/docs" "yes" "HTTP ${CODE}"
         ;;
     *)
-        record "GET /api/arax/v1.4/ui/" "no" "HTTP ${CODE}"
+        record "GET /api/arax/v2.0/docs" "no" "HTTP ${CODE}"
         ;;
 esac
 
 # 4. the meta knowledge graph, which is the first endpoint that touches the
 # knowledge provider caches and is therefore slow on a cold container.
-CODE="$(http_code "${BASE}/api/arax/v1.4/meta_knowledge_graph" 180)"
+CODE="$(http_code "${BASE}/api/arax/v2.0/meta_knowledge_graph" 180)"
 if [ "${CODE}" = "200" ]; then
-    record "GET /api/arax/v1.4/meta_knowledge_graph" "yes" "HTTP ${CODE}"
+    record "GET /api/arax/v2.0/meta_knowledge_graph" "yes" "HTTP ${CODE}"
 else
-    record "GET /api/arax/v1.4/meta_knowledge_graph" "no" "HTTP ${CODE}"
+    record "GET /api/arax/v2.0/meta_knowledge_graph" "no" "HTTP ${CODE}"
 fi
 
 # 5. optional full test suite inside the container

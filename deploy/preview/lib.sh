@@ -1367,7 +1367,7 @@ for item in previews:
     pr = item["pr"]
     path = "/" + prefix + pr
     url = base_url + path + "/"
-    status_path = path + "/api/arax/v1.4/status"
+    status_path = path + "/api/arax/v2.0/status"
     loop = "127.0.0.1:" + str(port_base + int(pr))
     sha = item["sha"]
 

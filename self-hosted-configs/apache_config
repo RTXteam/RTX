@@ -13,9 +13,9 @@
 	# ========================================================================
 	
 	# ARAX Production - Main endpoint
-	<Location "/api/arax/v1.4">
-		ProxyPass "http://localhost:5000/api/arax/v1.4"
-		ProxyPassReverse "http://localhost:5000/api/arax/v1.4"
+	<Location "/api/arax/v2.0">
+		ProxyPass "http://localhost:5000/api/arax/v2.0"
+		ProxyPassReverse "http://localhost:5000/api/arax/v2.0"
 		Header add Access-Control-Allow-Headers "Content-Type"
 		Header add Access-Control-Allow-Methods "GET, POST, OPTIONS"
 	</Location>
@@ -37,9 +37,9 @@
 	# TEST endpoint
 	# Changed from: ProxyPass "http://localhost:5002/test/api/arax/v1.4"
 	# Now strips /test prefix so Flask only sees /api/arax/v1.4
-	<Location "/test/api/arax/v1.4">
-		ProxyPass "http://localhost:5002/api/arax/v1.4"
-		ProxyPassReverse "http://localhost:5002/api/arax/v1.4"
+	<Location "/test/api/arax/v2.0">
+		ProxyPass "http://localhost:5002/api/arax/v2.0"
+		ProxyPassReverse "http://localhost:5002/api/arax/v2.0"
 		Header add Access-Control-Allow-Headers "Content-Type"
 		Header add Access-Control-Allow-Methods "GET, POST, OPTIONS"
 	</Location>
@@ -61,13 +61,6 @@
 		Header add Access-Control-Allow-Methods "GET, POST, OPTIONS"
 	</Location>
 
-	# Special proxy for FastAPI to get to its 2.0 openapi.json
-	<Location "/api/arax/v2.0/openapi.json">
-		ProxyPass "http://localhost:5001/api/arax/v2.0/openapi.json"
-		Header add Access-Control-Allow-Origins "*"
-		Header add Access-Control-Allow-Headers "Content-Type"
-		Header add Access-Control-Allow-Methods "GET, POST, OPTIONS"
-	</Location>
 	
 	# DEVED endpoint
 	<Location "/devED/api/arax/v2.0">
@@ -81,9 +74,9 @@
 	# DEVLM endpoint
 	# Changed from: ProxyPass "http://localhost:5004/devLM/api/arax/v1.4"
 	# Now strips /devLM prefix so Flask only sees /api/arax/v1.4
-	<Location "/devLM/api/arax/v1.4">
-		ProxyPass "http://localhost:5004/api/arax/v1.4"
-		ProxyPassReverse "http://localhost:5004/api/arax/v1.4"
+	<Location "/devLM/api/arax/v2.0">
+		ProxyPass "http://localhost:5004/api/arax/v2.0"
+		ProxyPassReverse "http://localhost:5004/api/arax/v2.0"
 		Header add Access-Control-Allow-Headers "Content-Type"
 		Header add Access-Control-Allow-Methods "GET, POST, OPTIONS"
 	</Location>
@@ -92,9 +85,9 @@
 	# Port: 5005 (moved from 5008 to avoid conflict with KG2)
 	# Currently uses pass-through pattern (keeps /shepherd prefix)
 	# TODO: Update openapi.yaml to remove /shepherd prefix, then change to stripping pattern like beta
-	<Location "/shepherd/api/arax/v1.4">
-		ProxyPass "http://localhost:5005/api/arax/v1.4"
-		ProxyPassReverse "http://localhost:5005/api/arax/v1.4"
+	<Location "/shepherd/api/arax/v2.0">
+		ProxyPass "http://localhost:5005/api/arax/v2.0"
+		ProxyPassReverse "http://localhost:5005/api/arax/v2.0"
 		Header add Access-Control-Allow-Headers "Content-Type"
 		Header add Access-Control-Allow-Methods "GET, POST, OPTIONS"
 	</Location>

@@ -218,6 +218,7 @@ def main():
     except OSError as exc:
         raise RuntimeError(f"Unable to read config file: {config_file_path}: {exc}") from exc
     tcp_port = local_config.get('port', FLASK_DEFAULT_TCP_PORT)
+    root_path = local_config.get('root_path', '') 
     check_databases = local_config.get('check_databases', True)
     run_background_tasker = local_config.get('run_background_tasker', True)
     force_disable_telemetry = local_config.get('force_disable_telemetry', False)
@@ -319,6 +320,7 @@ def main():
     # Response class (e.g., inheriting from starlette.responses.JSONResponse)
     # from openapi_server.provider import CustomJSONResponse 
     app = FastAPI(
+        root_path=root_path, 
         docs_url="/api/arax/v2.0/docs",
         openapi_url="/api/arax/v2.0/openapi.json"
         )

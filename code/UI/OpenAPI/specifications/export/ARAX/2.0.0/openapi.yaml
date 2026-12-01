@@ -61,6 +61,9 @@ servers:
 - description: ARAX TRAPI 2.0.0-beta2 endpoint - development
   url: https://arax.ncats.io/beta/api/arax/v2.0
   x-maturity: development
+- description: ARAX TRAPI 2.0.0-beta2 endpoint - staging 
+  url: https://arax.ci.transltr.io/api/arax/v2.0
+  x-maturity: staging 
 externalDocs:
   description: >-
     Documentation for the NCATS Biomedical Translator Reasoners web services

@@ -227,7 +227,7 @@ IMAGE="$(preview_image "${PR}")"
 PUBLIC_PATH="$(preview_path "${PR}")"
 PUBLIC_URL="$(preview_url "${PR}")"
 NGINX_CONF="$(preview_nginx_conf "${PR}")"
-HEALTH_URL="http://127.0.0.1:${PORT}/api/arax/v1.4/status"
+HEALTH_URL="http://127.0.0.1:${PORT}/api/arax/v2.0/status"
 
 # Where CICD-Dockerfile puts the clone it makes inside the image.
 CONTAINER_REPO="/mnt/data/orangeboard/production/RTX"
@@ -748,10 +748,10 @@ fi
 # ---------------------------------------------------------------------------
 
 log "step 9/10 checking the public URL"
-if curl -fsS -o /dev/null -m 20 "${PUBLIC_URL}api/arax/v1.4/status"; then
+if curl -fsS -o /dev/null -m 20 "${PUBLIC_URL}api/arax/v2.0/status"; then
     log "public url ok: ${PUBLIC_URL}"
 else
-    log "WARNING: ${PUBLIC_URL}api/arax/v1.4/status did not answer. The container is healthy, so this points at nginx or DNS on the host."
+    log "WARNING: ${PUBLIC_URL}api/arax/v2.0/status did not answer. The container is healthy, so this points at nginx or DNS on the host."
 fi
 
 # ---------------------------------------------------------------------------
