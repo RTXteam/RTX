@@ -80,12 +80,10 @@ RUN python3 --version | grep -qi "3.12" || (echo "ERROR: python3 symlink failed"
 # install python3.12 deps using python3 (which points to python3.12) for consistency
 # Note: Ubuntu 24.04 enforces PEP 668 (externally-managed environment), so system-wide pip installs are blocked
 # added --break-system-packages to bypass this restriction
-RUN cd /mnt/data/orangeboard/production/RTX && python3 -m pip install click==8.1.3 --break-system-packages
 RUN cd /mnt/data/orangeboard/production/RTX && python3 -m pip install -r requirements.txt --break-system-packages
-RUN cd /mnt/data/orangeboard/production/RTX && python3 -m pip install 'connexion[swagger-ui]' --break-system-packages
 
 # verify packages are installed and accessible
-RUN python3 -c "import requests; import click; import connexion; print('All packages imported successfully')" || (echo "ERROR: Packages not found" && exit 1)
+RUN python3 -c "import requests; import click; import fastapi; import uvicorn; import pydantic; print('All packages imported successfully')" || (echo "ERROR: Packages not found" && exit 1)
 
 RUN chown -R rt:rt /mnt/data/orangeboard/production/RTX
 

@@ -81,7 +81,7 @@ Options:
   -help              Show this help
 
 Note: there is intentionally no 'legacy' endpoint. /legacy runs on its own branch
-(last-kg2-arax-branch) and its own venv (/mnt/data/python/venv-legacy-arax); it must
+(last-v1.4-arax-branch) and its own venv (/mnt/data/python/venv-legacy-arax); it must
 not be redeployed with this script's master + --break-system-packages assumptions.
 
 What it does for each endpoint:
@@ -311,12 +311,12 @@ endpoint_service_name() {
 endpoint_http_check_path() {
   local ep="$1"
   case "$ep" in
-    production) echo "/api/arax/v1.4/ui/" ;;
-    test)       echo "/test/api/arax/v1.4/ui/" ;;
-    beta)       echo "/beta/api/arax/v1.4/ui/" ;;
-    devED)      echo "/devED/api/arax/v1.4/ui/" ;;
-    devLM)      echo "/devLM/api/arax/v1.4/ui/" ;;
-    shepherd)   echo "/shepherd/api/arax/v1.4/ui/" ;;
+    production) echo "/api/arax/v2.0/docs" ;;
+    test)       echo "/test/api/arax/v2.0/docs" ;;
+    beta)       echo "/beta/api/arax/v2.0/docs" ;;
+    devED)      echo "/devED/api/arax/v2.0/docs" ;;
+    devLM)      echo "/devLM/api/arax/v2.0/docs" ;;
+    shepherd)   echo "/shepherd/api/arax/v2.0/docs" ;;
     complete)   echo "/rtxcomplete/" ;;
     *) die "Unknown endpoint for http_check_path: $ep" ;;
   esac
@@ -327,12 +327,12 @@ endpoint_http_secondary_check_path() {
   # Using /entity is a simple GET and has been used by uptime monitors.
   local ep="$1"
   case "$ep" in
-    production) echo "/api/arax/v1.4/entity?q=ALCAM" ;;
-    test)       echo "/test/api/arax/v1.4/entity?q=ALCAM" ;;
-    beta)       echo "/beta/api/arax/v1.4/entity?q=ALCAM" ;;
-    devED)      echo "/devED/api/arax/v1.4/entity?q=ALCAM" ;;
-    devLM)      echo "/devLM/api/arax/v1.4/entity?q=ALCAM" ;;
-    shepherd)   echo "/shepherd/api/arax/v1.4/entity?q=ALCAM" ;;
+    production) echo "/api/arax/v2.0/entity?q=ALCAM" ;;
+    test)       echo "/test/api/arax/v2.0/entity?q=ALCAM" ;;
+    beta)       echo "/beta/api/arax/v2.0/entity?q=ALCAM" ;;
+    devED)      echo "/devED/api/arax/v2.0/entity?q=ALCAM" ;;
+    devLM)      echo "/devLM/api/arax/v2.0/entity?q=ALCAM" ;;
+    shepherd)   echo "/shepherd/api/arax/v2.0/entity?q=ALCAM" ;;
     complete)   echo "/rtxcomplete/" ;;
     *) die "Unknown endpoint for secondary http path: $ep" ;;
   esac

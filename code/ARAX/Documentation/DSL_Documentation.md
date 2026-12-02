@@ -217,7 +217,7 @@ The `add_qedge` command adds an additional QEdge to the QueryGraph in the Messag
 ### expand()
 This command will expand (aka, answer/fill) your query graph in an edge-by-edge fashion, intelligently selecting which KPs to use for each edge. It selects KPs from the SmartAPI Registry based on the meta information provided by their TRAPI APIs, whether they have an endpoint running a matching TRAPI version, and whether they have an endpoint with matching maturity. For each QEdge, it queries the selected KPs concurrently; it will timeout for a particular KP if it decides it's taking too long to respond (this KP timeout can be controlled by the user). You may also optionally specify a particular KP to use via the 'kp' parameter (described below).
 
-Current candidate KPs include (for TRAPI 1.6, maturity 'staging'): 
+Current candidate KPs include (for TRAPI 2.0, maturity 'staging'): 
 infores:retriever. 
 
 (Note that this list of KPs may change unexpectedly based on the SmartAPI registry.)
