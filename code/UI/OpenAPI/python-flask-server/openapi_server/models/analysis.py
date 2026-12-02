@@ -107,6 +107,11 @@ class Analysis(object):
                 if _item:
                     _items.append(_item.to_dict())
             _dict['attributes'] = _items
+        # HAND EDIT: TRAPI 2.0 requires edge_bindings / path_bindings to have at least one entry, or be left out.
+        # Re-apply this edit if the models are regenerated.
+        for _key in ('edge_bindings', 'path_bindings'):
+            if _key in _dict and not _dict[_key]:
+                _dict.pop(_key)
         # puts key-value pairs in additional_properties in the top level
         if self.additional_properties is not None:
             for _key, _value in self.additional_properties.items():

@@ -164,8 +164,10 @@ class ARAXResponse:
         self.n_messages += response_to_merge.n_messages
         self.n_errors += response_to_merge.n_errors
         self.n_warnings += response_to_merge.n_warnings
+        already_merged = {id(message) for message in self.messages}
         for message in response_to_merge.messages:
-            self.messages.append(message)
+            if id(message) not in already_merged:  # a sub-response merged more than once adds each entry once
+                self.messages.append(message)
         if response_to_merge.status != 'OK':
             self.status = response_to_merge.status
             self.error_code = response_to_merge.error_code

@@ -50,7 +50,6 @@ info:
       - complete_results
     batch_size_limit: 1000
     rate_limit: 50
-    test_data_location: ADD-URL-THAT-RESOLVES-TO-SRI-TESTING-HARNESS-DATA
     externalDocs:
       description: >-
         The values for version are restricted according to the regex in
@@ -58,12 +57,12 @@ info:
       url: >-
         https://github.com/NCATSTranslator/translator_extensions/blob/production/x-trapi/
 servers:
-- description: ARAX TRAPI 2.0.0-beta2 endpoint - development
+- description: ARAX TRAPI 2.0.0 endpoint - development
   url: https://arax.ncats.io/beta/api/arax/v2.0
   x-maturity: development
-- description: ARAX TRAPI 2.0.0-beta2 endpoint - staging 
+- description: ARAX TRAPI 2.0.0 endpoint - staging
   url: https://arax.ci.transltr.io/api/arax/v2.0
-  x-maturity: staging 
+  x-maturity: staging
 externalDocs:
   description: >-
     Documentation for the NCATS Biomedical Translator Reasoners web services
@@ -404,7 +403,6 @@ paths:
       summary: Request a list of example questions that ARAX can answer
       tags:
       - exampleQuestions
-      x-openapi-router-controller: openapi_server.controllers.example_questions_controller
   /response:
     post:
       operationId: post_response
@@ -492,7 +490,6 @@ paths:
         based on co-occurrence in all PubMed article annotations
       tags:
       - PubmedMeshNgd
-      x-openapi-router-controller: openapi_server.controllers.pubmed_mesh_ngd_controller
   /status:
     get:
       operationId: get_status
@@ -607,7 +604,6 @@ paths:
       summary: Translate natural language question into a standardized query
       tags:
       - translate
-      x-openapi-router-controller: openapi_server.controllers.translate_controller
 components:
   schemas:
     Query:

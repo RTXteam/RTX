@@ -41,7 +41,7 @@ from openapi_server.models.edge_binding import EdgeBinding
 from openapi_server.models.result import Result
 from openapi_server.models.message import Message
 
-def _extract_ARAX_online_results(response_id: str, api_link: str = 'https://arax.ncats.io/api/arax/v1.4/response/') -> List[Union[ARAXResponse, Message]]:
+def _extract_ARAX_online_results(response_id: str, api_link: str = 'https://arax.ncats.io/api/arax/v2.0/response/') -> List[Union[ARAXResponse, Message]]:
     # Extracts the ARAXResponse objects from the ARAX online results
     
     # generate an ARAX response object

@@ -1,36 +1,37 @@
 # ruff: noqa: E402
 # pylint: disable=wrong-import-position
 """
-Entry point for the ARAX OpenAPI Flask server.
+Entry point for the ARAX TRAPI 2.0 web server.
 
-This module initializes and launches the ARAX Translator Reasoner API service
-using a Connexion/Flask application. It is intended to be executed via
+This module initializes and launches the ARAX Translator Reasoner API service as a
+FastAPI application served by uvicorn. It is intended to be executed via
 `python -m openapi_server` in production environments.
 
 Key responsibilities:
 - Load runtime configuration from a local JSON config file.
 - Optionally verify and update required ARAX databases.
 - Optionally spawn and manage a background tasker process for asynchronous work.
-- Configure signal handlers to ensure proper cleanup of child processes.
-- Initialize OpenTelemetry tracing (Jaeger exporter) if enabled.
-- Configure and start the Connexion-based Flask web server with CORS support.
+- Configure signal handlers to reap child processes and clean up on shutdown.
+- Build the FastAPI app (routers under /api/arax/v2.0, CORS, TRAPI-style 400/500 errors,
+  this instance's own server URL in the served openapi.json) and start uvicorn on localhost.
 
 Implementation notes:
-- Uses `os.fork()` to launch the background tasker as a child process.
+- Uses `os.fork()` to launch the background tasker, and (in fork mode) /query and /response children.
 - Dynamically modifies `sys.path` to import ARAX modules from the repository layout.
-- Suppresses selected third-party deprecation warnings (e.g., Jaeger exporter, pkg_resources).
-- Uses a custom JSON provider for Flask response serialization.
+- OpenTelemetry tracing is currently disabled (see instrument()).
 
 Configuration:
 - The configuration file (`app_server_config.json`) resides alongside this module and may define:
-    - `port` (int): TCP port for the Flask server (default: 5000)
-    - `check_databases` (bool): Whether to verify/update databases at startup
-    - `run_background_tasker` (bool): Whether to launch the background tasker
-    - `force_disable_telemetry` (bool): Override to disable OpenTelemetry
+    - `port` (int): TCP port the server listens on, on localhost (default: 5000)
+    - `root_path` (str): public path prefix the proxy strips, e.g. "/beta" (default: "")
+    - `check_databases` (bool): Whether to verify/update databases at startup (default: true)
+    - `run_background_tasker` (bool): Whether to launch the background tasker (default: true)
+    - `force_disable_telemetry` (bool): Override to disable OpenTelemetry (default: false)
+    - `query_fork_mode` (bool): Run each /query and /response in a forked child (default: true)
+    - `child_process_rlimit` (int): Virtual memory limit in bytes for forked /query children
 
 Caveats:
 - Relies on Unix-specific features (e.g., `os.fork()`); not compatible with Windows.
-- The Jaeger exporter used here is deprecated in favor of OTLP; warning is suppressed.
 - Dynamic `sys.path` modification assumes a specific repository structure.
 
 This module is primarily intended for deployment and operational use rather than reuse.
@@ -218,7 +219,7 @@ def main():
     except OSError as exc:
         raise RuntimeError(f"Unable to read config file: {config_file_path}: {exc}") from exc
     tcp_port = local_config.get('port', FLASK_DEFAULT_TCP_PORT)
-    root_path = local_config.get('root_path', '') 
+    root_path = local_config.get('root_path', '')
     check_databases = local_config.get('check_databases', True)
     run_background_tasker = local_config.get('run_background_tasker', True)
     force_disable_telemetry = local_config.get('force_disable_telemetry', False)
@@ -273,29 +274,32 @@ def main():
                         # handle exit gracefully in the child process
                         os._exit(0)
 
-            def receive_sigchld(signal_number, _):
-                if signal_number == signal.SIGCHLD:
-                    while True:
-                        try:
-                            reaped_pid, _ = os.waitpid(-1, os.WNOHANG)
-                            if reaped_pid == 0:
-                                break
-                        except ChildProcessError as e:
-                            eprint(f"{e!r}; this is expected if there are "
-                                   "no more child processes to reap")
-                            break
-
-            def receive_sigpipe(signal_number, _):
-                if signal_number == signal.SIGPIPE:
-                    eprint("pipe error")
-            signal.signal(signal.SIGCHLD, receive_sigchld)
-            signal.signal(signal.SIGPIPE, receive_sigpipe)
             signal.signal(signal.SIGTERM, receive_sigterm)
             eprint(f"Started the ARAX background tasker in child process {child_pid}")
 
         else:
             eprint("[__main__]: fork() unsuccessful")
             assert False, "****** fork() unsuccessful in __main__"
+
+    # Reap finished child processes (forked /query, /response and /asyncquery children, and the
+    # background tasker) on every server, not only when the tasker runs, so none are left as zombies
+    def receive_sigchld(signal_number, _):
+        if signal_number == signal.SIGCHLD:
+            while True:
+                try:
+                    reaped_pid, _ = os.waitpid(-1, os.WNOHANG)
+                    if reaped_pid == 0:
+                        break
+                except ChildProcessError as e:
+                    eprint(f"{e!r}; this is expected if there are "
+                           "no more child processes to reap")
+                    break
+
+    def receive_sigpipe(signal_number, _):
+        if signal_number == signal.SIGPIPE:
+            eprint("pipe error")
+    signal.signal(signal.SIGCHLD, receive_sigchld)
+    signal.signal(signal.SIGPIPE, receive_sigpipe)
 
     # loading overly general nodes JSON file
     #from Filter_KG.remove_nodes import RemoveNodes  # pylint: disable=import-outside-toplevel, import-error
@@ -320,11 +324,30 @@ def main():
     # Response class (e.g., inheriting from starlette.responses.JSONResponse)
     # from openapi_server.provider import CustomJSONResponse 
     app = FastAPI(
-        root_path=root_path, 
+        root_path=root_path,
+        root_path_in_servers=False,  # served_openapi_definition() sets servers itself
         docs_url="/api/arax/v2.0/docs",
         openapi_url="/api/arax/v2.0/openapi.json"
         )
-    app.openapi = trapi_openapi_definition
+
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.responses import JSONResponse
+    from fastapi.encoders import jsonable_encoder
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error_handler(request, exc):
+        # TRAPI specifies HTTP 400 (not FastAPI's default 422) for requests that don't match the schema
+        errors = [{k: v for k, v in error.items() if k != "input"} for error in exc.errors()]
+        return JSONResponse(status_code=400, media_type="application/problem+json",
+                            content={"type": "about:blank", "title": "Bad Request", "status": 400,
+                                     "detail": jsonable_encoder(errors)})
+
+    def served_openapi_definition():
+        spec = trapi_openapi_definition()
+        # Point Swagger's "Try it out" at this instance, not a hard-coded host
+        spec["servers"] = [{"url": f"{root_path}/api/arax/v2.0", "description": "This ARAX instance"}]
+        return spec
+    app.openapi = served_openapi_definition
     api_router = APIRouter(prefix="/api/arax/v2.0")
     app.include_router(api_router)
 
@@ -343,6 +366,19 @@ def main():
     # Record each request's client address for the query tracker's per-client limit
     from openapi_server.request_context import record_remote_address  # pylint: disable=import-outside-toplevel
     app.middleware("http")(record_remote_address)
+
+    # Turn uncaught exceptions into a problem+json 500 here, inside the CORS middleware added below, so the
+    # error response still carries CORS headers (Starlette's own 500 handler sits outside all middleware)
+    async def uncaught_exception_to_500(request, call_next):
+        try:
+            return await call_next(request)
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            eprint(f"ERROR: uncaught exception handling {request.method} {request.url.path}: "
+                   f"{traceback.format_exc()}")
+            return JSONResponse(status_code=500, media_type="application/problem+json",
+                                content={"type": "about:blank", "title": "Internal Server Error", "status": 500,
+                                         "detail": f"{type(error).__name__}: {error}"})
+    app.middleware("http")(uncaught_exception_to_500)
 
 # Store configuration in app.state
     app.state.QUERY_FORK_MODE = query_fork_mode
@@ -370,7 +406,9 @@ def main():
     # closes an idle connection while the child still holds it open, so Apache reuses a dead
     # connection and gets a 502 when the child exits. Keep idle connections open well past
     # Apache's backend keep-alive, as the old Werkzeug server did (it never timed them out).
-    uvicorn.run(app, host="0.0.0.0", port=tcp_port, timeout_keep_alive=300)
+    # Listen on localhost only (as Flask did): Apache in front proxies to this port, and binding all
+    # interfaces would let clients bypass Apache and spoof the X-Forwarded-For header it sets
+    uvicorn.run(app, host="127.0.0.1", port=tcp_port, timeout_keep_alive=300)
 
 
 if __name__ == '__main__':

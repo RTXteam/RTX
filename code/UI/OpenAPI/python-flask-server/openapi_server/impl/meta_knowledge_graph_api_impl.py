@@ -5,6 +5,7 @@ from typing import ClassVar, Dict, List, Tuple  # noqa: F401
 from pydantic import Field, StrictInt, StrictStr
 from typing import Any, Dict, Optional
 from typing_extensions import Annotated
+from starlette.concurrency import run_in_threadpool
 
 from openapi_server.models.meta_knowledge_graph import MetaKnowledgeGraph
 
@@ -33,7 +34,11 @@ class BaseMetaKnowledgeGraphApi(BaseMetaKnowledgeGraphApi):
         self,
         format: Annotated[Optional[StrictStr], Field(description="Set the format of the response")],
     ) -> MetaKnowledgeGraph:
+        # Run blocking work in a worker thread so it doesn't stall the event loop
+        return await run_in_threadpool(self._meta_knowledge_graph, format)
 
+
+    def _meta_knowledge_graph(self, format):
         ksm = KnowledgeSourceMetadata()
         meta_kg_dict = ksm.get_meta_knowledge_graph(format_=format)
     

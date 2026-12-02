@@ -7,6 +7,7 @@ from typing import ClassVar, Dict, List, Tuple  # noqa: F401
 from pydantic import Field, StrictInt, StrictStr
 from typing import Any, Dict, Optional
 from typing_extensions import Annotated
+from starlette.concurrency import run_in_threadpool
 
 from openapi_server.apis.status_api_base import BaseStatusApi
 
@@ -29,6 +30,11 @@ class ImplStatusApi(BaseStatusApi):
         authorization: Annotated[Optional[StrictStr], Field(description="Authorization string required for certain calls to status")],
         mode: Annotated[Optional[StrictStr], Field(description="Switch to control the type of returned status information Possible values are: activity: Show query activity on server [default] smartapi: Summarize Translator endpoints at SmartAPI")],
     ) -> object:
+        # Run blocking work in a worker thread so it doesn't stall the event loop
+        return await run_in_threadpool(self._get_status, last_n_hours, id, terminate_pid, authorization, mode)
+
+
+    def _get_status(self, last_n_hours, id, terminate_pid, authorization, mode):
 
         if mode is not None:
             if mode == 'kp_cache':
@@ -85,7 +91,11 @@ class ImplStatusApi(BaseStatusApi):
         self,
         mode: Annotated[Optional[StrictStr], Field(description="Specify the log sending mode")],
     ) -> str:
+        # Run blocking work in a worker thread so it doesn't stall the event loop
+        return await run_in_threadpool(self._get_logs, mode)
 
+
+    def _get_logs(self, mode):
         query_tracker = ARAXQueryTracker()
         status = query_tracker.get_logs(mode=mode)
         return status

@@ -21,7 +21,7 @@ import re  # noqa: F401
 
 
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError, field_validator, model_validator
 from typing import Any, List, Optional
 from openapi_server.models.operation_annotate_runner_parameters_one_of import OperationAnnotateRunnerParametersOneOf
 from openapi_server.models.operation_annotate_runner_parameters_one_of1 import OperationAnnotateRunnerParametersOneOf1
@@ -61,6 +61,16 @@ class OperationAnnotateRunnerParameters(BaseModel):
             super().__init__(actual_instance=args[0])
         else:
             super().__init__(**kwargs)
+
+    # HAND EDIT: FastAPI builds request bodies with model_validate(), which hands this oneOf wrapper the raw
+    # JSON value (an operation dict, a string, a number) rather than {"actual_instance": ...}. Route the raw
+    # value through from_json() so actual_instance is filled. Re-apply this edit if the models are regenerated.
+    @model_validator(mode="before")
+    @classmethod
+    def _wrap_raw_json_value(cls, data: Any) -> Any:
+        if isinstance(data, cls) or (isinstance(data, dict) and "actual_instance" in data):
+            return data
+        return {"actual_instance": cls.from_json(json.dumps(data)).actual_instance}
 
     @field_validator('actual_instance')
     def actual_instance_must_validate_oneof(cls, v):

@@ -93,6 +93,8 @@ def _process_valid_edge_ids(valid_edge_id_info: dict[str, Dict], kg_edge_id_to_e
 
         same_edge_ids: dict[str, list[float]] = {}
         for kg_edge_id in edge_info['edge_ids']:
+            if kg_edge_id not in kg_edge_id_to_edge:  # a KG filter (e.g. filter_kgraph_top_n) can remove edges results still bind
+                continue
             edge_id = kg_edge_id.split(':', 2)[-1]
             if edge_id not in same_edge_ids:
                 same_edge_ids[edge_id] = []

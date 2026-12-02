@@ -310,6 +310,20 @@ pin_maturity() {
     ${DOCKER} exec "${CONTAINER}" bash -c "sudo -u rt bash -c 'echo staging > ${CONTAINER_REPO}/code/maturity_override.txt'"
 }
 
+# write_server_config
+# nginx serves the preview under /<prefix><PR>/ and strips that before the
+# container sees the request, so tell the ARAX server its public path prefix
+# (root_path). Without it /docs loads the host root's openapi.json and Swagger's
+# "Try it out" calls the wrong server. Other settings keep their defaults.
+# Must run before the ARAX service (re)starts.
+write_server_config() {
+    local root_path
+    root_path="$(preview_path "${PR}")"
+    log "setting the ARAX server root_path to ${root_path}"
+    printf '{"root_path": "%s"}\n' "${root_path}" | ${DOCKER} exec -i "${CONTAINER}" \
+        sudo -u rt tee "${CONTAINER_REPO}/code/UI/OpenAPI/python-flask-server/openapi_server/app_server_config.json" >/dev/null
+}
+
 # wait_healthy <seconds>
 # Polls the container's own status endpoint. Returns non-zero on timeout so
 # the caller can decide what to log and how to fail.
@@ -635,6 +649,7 @@ if [ "${MODE}" = "fast" ]; then
     #    created before the override existed also moves to the ci tier KPs.
     log "step 5/10 rebuilding the KP info cache"
     pin_maturity
+    write_server_config
     ${DOCKER} exec "${CONTAINER}" bash -c "cd /mnt/data/orangeboard/production/RTX/code/ARAX/ARAXQuery/Expand && python3 kp_info_cacher.py"
 
     # 6. Restart the Flask services only. Apache serves the UI straight from
@@ -721,6 +736,7 @@ else
 
     log "building the KP info cache"
     pin_maturity
+    write_server_config
     ${DOCKER} exec "${CONTAINER}" bash -c "cd /mnt/data/orangeboard/production/RTX/code/ARAX/ARAXQuery/Expand && python3 kp_info_cacher.py"
 
     log "starting apache2, RTX_OpenAPI_production and RTX_Complete"

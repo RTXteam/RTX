@@ -158,6 +158,11 @@ class KnowledgeSourceMetadata:
         for edge in meta_kg.get('edges', []):
             if 'knowledge_types' not in edge:
                 edge['knowledge_types'] = ['lookup']
+            # ARAX also answers knowledge_type 'inferred' treats queries itself, via xDTD (see
+            # ARAX_expander.get_inferred_answers), so advertise that
+            if edge.get('predicate') in ('biolink:treats', 'biolink:ameliorates') \
+                    and 'inferred' not in edge['knowledge_types']:
+                edge['knowledge_types'] = list(edge['knowledge_types']) + ['inferred']
         
         # Ensure all nodes have attributes field (TRAPI 1.4 optional but useful)
         for node_data in meta_kg.get('nodes', {}).values():

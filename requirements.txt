@@ -11,7 +11,6 @@ lxml==4.9.4
 nltk==3.7
 scipy==1.16.3
 scikit-learn==1.7.1
-connexion==3.3.0
 SQLAlchemy==1.4.47
 pymysql==1.1.1
 CacheControl==0.14.4
@@ -46,11 +45,9 @@ opentelemetry-exporter-jaeger-proto-grpc==1.21.0
 opentelemetry-exporter-jaeger-thrift==1.21.0
 opentelemetry-instrumentation==0.66b0
 opentelemetry-instrumentation-aiohttp-client==0.66b0
-opentelemetry-instrumentation-flask==0.66b0
 opentelemetry-instrumentation-httpx==0.66b0
 opentelemetry-instrumentation-requests==0.66b0
 opentelemetry-instrumentation-sqlite3==0.66b0
-opentelemetry-instrumentation-wsgi==0.66b0
 opentelemetry-semantic-conventions==0.66b0
 opentelemetry-util-http==0.66b0
 catrax-pathfinder==3.1.0
@@ -58,6 +55,8 @@ catrax-xcrg==1.0.1.dev2
 biolink-helper-pkg==1.0.1
 httpx==0.28.1
 fastapi==0.142.2
+pydantic==2.14.3
+typing_extensions==4.16.0
 uvicorn==0.54.0
 linkml==1.11.1
 click==8.2.0

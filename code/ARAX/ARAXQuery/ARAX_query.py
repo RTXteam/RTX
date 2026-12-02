@@ -1,6 +1,7 @@
 import copy
 import sys
 import os
+import math
 import json
 import re
 import time
@@ -41,6 +42,7 @@ from openapi_server.models.response import Response
 from openapi_server.models.message import Message
 from openapi_server.models.operations import Operations
 from openapi_server.models.query_parameters import QueryParameters
+from openapi_server.models.response_workflow_inner import ResponseWorkflowInner
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__))+"/../..")
 from RTXConfiguration import RTXConfiguration
@@ -83,9 +85,20 @@ def _log_entry_is_wanted(log_entry, min_rank: int | None) -> bool:
     return rank is None or rank >= min_rank
 
 
+def _chronological_log_order(logs) -> list | None:
+    """Indexes of logs in timestamp order (TRAPI wants logs chronological; merged sub-responses can add older
+    entries late). Sorts a copy only: the streaming thread reads response.messages by index while the query runs."""
+    if not logs or not all(getattr(log_entry, 'timestamp', None) is not None for log_entry in logs):
+        return None
+    return sorted(range(len(logs)), key=lambda i: logs[i].timestamp)
+
+
 def _apply_requested_log_level(envelope) -> None:
     """Honor parameters.log_level in the Response that is sent back. Only the outgoing envelope.logs list is
     replaced; response.messages (and so the copy already stored in the ResponseCache) keeps every log entry."""
+    order = _chronological_log_order(envelope.logs)
+    if order is not None:
+        envelope.logs = [envelope.logs[i] for i in order]
     min_rank = _requested_log_level_rank(envelope)
     if min_rank is not None and envelope.logs:
         # TRAPI 2.0: logs, if present, must have at least one entry, so leave it out if nothing is left
@@ -95,6 +108,9 @@ def _apply_requested_log_level(envelope) -> None:
 def _envelope_dict_with_requested_logs(envelope) -> dict:
     """envelope.to_dict(), with logs below the query's parameters.log_level left out"""
     envelope_dict = envelope.to_dict()
+    order = _chronological_log_order(envelope.logs)
+    if order is not None and len(envelope_dict.get('logs') or []) == len(order):
+        envelope_dict['logs'] = [envelope_dict['logs'][i] for i in order]
     min_rank = _requested_log_level_rank(envelope)
     if min_rank is not None and envelope_dict.get('logs'):
         envelope_dict['logs'] = [log_entry for log_entry in envelope_dict['logs']
@@ -344,6 +360,22 @@ class ARAXQuery:
 
     ########################################################################################
     def query_return_message(self, query, mode='ARAX'):
+        try:
+            return self._query_return_message(query, mode=mode)
+        finally:
+            # A forked /asyncquery child must never return into the parent's server code (under FastAPI it
+            # would block forever in the inherited worker thread, holding the server's port). If it gets here,
+            # the Response was not posted yet (send_to_callback() exits the process), so post it, then exit.
+            callback = getattr(self, '_async_child_callback', None)
+            if callback is not None:
+                try:
+                    self.send_to_callback(callback, self.response)
+                except BaseException as error:
+                    eprint(f"ERROR: async child could not post its Response to {callback}: {error}")
+                os._exit(1)
+
+
+    def _query_return_message(self, query, mode='ARAX'):
 
         self.response = ARAXResponse()
         response = self.response
@@ -458,6 +490,18 @@ class ARAXQuery:
         #### Preserve the additional_properties i.e. bespoke properties from application
         if 'additional_properties' in query:
             response.envelope.additional_properties = query['additional_properties']
+        if response.envelope.additional_properties is None:
+            response.envelope.additional_properties = {}
+
+        #### Settings that Expand reads. A value sent directly in additional_properties wins. parameters.timeout
+        #### is used as the per-KP timeout (rounded up to whole seconds). Kept off the envelope, so these
+        #### internal settings aren't echoed back as extra top-level properties of the Response.
+        response.expand_settings = dict(response.envelope.additional_properties)
+        if response.envelope.parameters and response.envelope.parameters.timeout is not None \
+                and response.envelope.parameters.timeout > 0:
+            response.expand_settings.setdefault('kp_timeout', math.ceil(response.envelope.parameters.timeout))
+        if query.get('return_minimal_metadata') is not None:
+            response.expand_settings.setdefault('return_minimal_metadata', query['return_minimal_metadata'])
 
         #### If a submitter came in, reflect that back into the response
         if "callback" in query and query['callback'] is not None and query['callback'].startswith('http://localhost:8000/ars/'):
@@ -521,10 +565,17 @@ class ARAXQuery:
                 try:
                     self.convert_workflow_to_ARAXi(query)
                 except Exception as error:
+                    if response.status != 'OK':
+                        return response  # the translator already reported the problem with its own error code
                     exception_type, exception_value, exception_traceback = sys.exc_info()
                     response.error(f"An unhandled error occurred: {error}: {repr(traceback.format_exception(exception_type, exception_value, exception_traceback))}", error_code="UnhandledError")
                     return response
                 query_attributes["have_operations"] = True
+                #### Echo the workflow in the Response (TRAPI)
+                try:
+                    response.envelope.workflow = [ResponseWorkflowInner.from_dict(operation) for operation in query['workflow']]
+                except Exception as error:  # pylint: disable=broad-exception-caught
+                    response.warning(f"Could not echo the workflow in the Response: {error}")
 
             # #### If we have a query_graph in the input query
             if "have_query_graph" in query_attributes and "have_operations" not in query_attributes:
@@ -606,13 +657,17 @@ class ARAXQuery:
         # When convert_workflow_to_ARAXi is called, it's wrapped in a try/except, so raise an Exception to indicate
         # that something went wrong
         if not araxi:
-            response.error("Unable to translate workflow into ARAXi", error_code="TranslationFailed")
+            if response.status == 'OK':  # keep a more specific error the translator already reported
+                response.error("Unable to translate workflow into ARAXi", error_code="TranslationFailed")
             raise Exception
 
-        # If there are not already operations, create empty stubs
-        if 'operations' not in query:
+        # If there are not already operations, create empty stubs. Over HTTP an absent 'operations' arrives
+        # as None, and a present one as an Operations model rather than a dict.
+        if query.get('operations') is None:
             query['operations'] = {}
-        if 'actions' not in query['operations']:
+        elif not isinstance(query['operations'], dict):
+            query['operations'] = query['operations'].to_dict()
+        if not query['operations'].get('actions'):
             query['operations']['actions'] = []
 
         # Append the new workflow-based ARAXi onto the end of the existing actions if there are any
@@ -648,6 +703,12 @@ class ARAXQuery:
                 if attr not in allowed_qnode_attributes:
                     response.error(f"QueryGraph node '{id}' has an unexpected property '{attr}'. This property is not understood and therefore processing is halted, rather than answer an incompletely understood query", error_code="UnknownQNodeProperty")
                     return response
+            #### ARAX answers BATCH and COLLATE queries; it doesn't implement set queries (x-trapi multicuriequery: false)
+            if qnode.get('set_interpretation') in ('MANY', 'ALL'):
+                response.error(f"QueryGraph node '{id}' has set_interpretation '{qnode['set_interpretation']}', but ARAX "
+                               f"does not support MANY or ALL set queries. Use BATCH (the default) or COLLATE.",
+                               error_code="UnsupportedSetInterpretation")
+                return response
 
         #### Check to ensure that either edges EOR paths is present. A node-only QueryGraph is valid TRAPI 2.0,
         #### but ARAX can't answer it (Retriever needs at least one edge), so it is "Not Implemented" (501)
@@ -884,6 +945,7 @@ class ARAXQuery:
                     response.envelope.description = 'Asynchronous answering of query underway'
                     return response
                 #### The child continues
+                self._async_child_callback = callback
                 #### The child loses the MySQL connection of the parent, so need to reconnect
                 time.sleep(1)
                 response_cache.connect()
@@ -937,9 +999,9 @@ class ARAXQuery:
                             messenger.add_qpath(response,action['parameters'])
 
                         elif action['command'] == 'expand':
-                            self.inject_int_value_into_parameters('kp_timeout', response.envelope.additional_properties, action['parameters'], 'UserTimeoutNotInt')
-                            self.inject_int_value_into_parameters('prune_threshold', response.envelope.additional_properties, action['parameters'], 'PruneThresholdNotInt')
-                            self.inject_boolean_value_into_parameters('return_minimal_metadata', response.envelope.additional_properties, action['parameters'], 'InternalError')
+                            self.inject_int_value_into_parameters('kp_timeout', getattr(response, 'expand_settings', response.envelope.additional_properties), action['parameters'], 'UserTimeoutNotInt')
+                            self.inject_int_value_into_parameters('prune_threshold', getattr(response, 'expand_settings', response.envelope.additional_properties), action['parameters'], 'PruneThresholdNotInt')
+                            self.inject_boolean_value_into_parameters('return_minimal_metadata', getattr(response, 'expand_settings', response.envelope.additional_properties), action['parameters'], 'InternalError')
                             if response.status == 'ERROR':
                                 if mode == 'asynchronous':
                                     self.send_to_callback(callback, response)
@@ -1141,7 +1203,7 @@ class ARAXQuery:
                 servername = 'localhost'
                 if self.rtxConfig.is_production_server:
                     servername = 'arax.ncats.io'
-                url = f"https://{servername}/api/arax/v1.0/response/{response_id}"
+                url = f"https://{servername}/api/arax/v{self.rtxConfig.trapi_major_version}/response/{response_id}"
 
                 return( { "status": 200, "response_id": str(response_id), "n_results": n_results, "url": url }, 200)
 

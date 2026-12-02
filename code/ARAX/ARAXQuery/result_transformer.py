@@ -21,6 +21,7 @@ def _prune_orphan_node_bindings(node_bindings: dict, edge_bindings: dict, qnode_
     """
     node_keys_used_by_result_edges = {node_key for edge_binding in edge_bindings.values()
                                       for edge_key in edge_binding.ids
+                                      if edge_key in kg_edges  # a KG filter can remove edges results still bind
                                       for node_key in (kg_edges[edge_key].subject, kg_edges[edge_key].object)}
     for qnode_key in qnode_keys:
         node_binding = node_bindings.get(qnode_key)

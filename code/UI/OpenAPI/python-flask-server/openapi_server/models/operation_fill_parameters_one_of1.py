@@ -85,6 +85,11 @@ class OperationFillParametersOneOf1(BaseModel):
         if not isinstance(obj, dict):
             return cls.model_validate(obj)
 
+        # HAND EDIT: reject keys this oneOf variant doesn't define, so e.g. an allowlist doesn't also
+        # match the denylist variant ("multiple matches"). Re-apply if the models are regenerated.
+        unknown_keys = set(obj) - {'qedge_keys', 'denylist'}
+        if unknown_keys:
+            raise ValueError(f"Unexpected keys: {sorted(unknown_keys)}")
         _obj = cls.model_validate({
             "denylist": obj.get("denylist"),
             "qedge_keys": obj.get("qedge_keys")

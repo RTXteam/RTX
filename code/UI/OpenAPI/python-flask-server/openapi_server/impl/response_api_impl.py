@@ -14,15 +14,22 @@ from typing import ClassVar, Dict, List, Tuple  # noqa: F401
 from pydantic import Field, StrictStr
 from typing import Any, Dict
 from typing_extensions import Annotated
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from openapi_server.models.response import Response
 from openapi_server.apis.response_api_base import BaseResponseApi
 
 from response_cache import ResponseCache
+from openapi_server.request_context import get_app
 
 def eprint(*args, **kwargs): print(*args, file=sys.stderr, **kwargs)
 
-fork_mode = False
+def _fork_mode() -> bool:
+    """Fetch responses in a forked child (keeps large responses out of the server's memory) when the
+    server's query_fork_mode setting is on, the same setting /query follows"""
+    app = get_app()
+    return getattr(app.state, "QUERY_FORK_MODE", True) if app is not None else True
 
 
 class ImplResponseApi(BaseResponseApi):
@@ -64,7 +71,7 @@ class ImplResponseApi(BaseResponseApi):
                                     "::get_response_in_child_process")
             # get rid of signal handler so we don't double-print to the log on
             # SIGPIPE error
-            signal.signal(signal.SIGPIPE, child_receive_sigpipe)
+            signal.signal(signal.SIGPIPE, self.child_receive_sigpipe)
             # disregard any SIGCHLD signal in the child process
             signal.signal(signal.SIGCHLD, signal.SIG_IGN)
             signal.signal(signal.SIGTERM, signal.SIG_DFL)
@@ -72,7 +79,7 @@ class ImplResponseApi(BaseResponseApi):
                 # child process needs to get a stream object for the file
                 # descriptor `write_fd`
                 with os.fdopen(write_fd, 'w') as write_fo:
-                    envelope = _get_response(response_id)
+                    envelope = self._get_response(response_id)
                     write_fo.write(json.dumps(envelope))
                     write_fo.flush()
 
@@ -104,13 +111,37 @@ class ImplResponseApi(BaseResponseApi):
         self,
         response_id: Annotated[StrictStr, Field(description="Identifier of the response to return")],
     ) -> Response:
+        # Run blocking work in a worker thread so it doesn't stall the event loop
+        resp_obj = await run_in_threadpool(self._fetch_response, response_id)
+        if isinstance(resp_obj, tuple) and len(resp_obj) == 2:
+            body, status_code = resp_obj
+            return JSONResponse(content=body, status_code=status_code,
+                                media_type="application/problem+json")
+        return resp_obj
 
-        if fork_mode:
+
+    def _fetch_response(self, response_id: str):
+        if _fork_mode():
             read_fo = self.get_response_in_child_process(response_id)
-            resp_obj = json.load(read_fo)
+            with read_fo:
+                content = read_fo.read()
+            if not content:
+                # The child failed before writing anything (its traceback is in the server log)
+                return ({"status": 500, "title": "Response retrieval failed", "type": "about:blank",
+                         "detail": f"An error occurred while retrieving response_id={response_id}"}, 500)
+            resp_obj = json.loads(content)
             if type(resp_obj) is list and len(resp_obj) == 2:
                 resp_obj = tuple(resp_obj)
         else:
             resp_obj = self._get_response(response_id)
         return resp_obj
+
+
+    async def post_response(
+        self,
+        body: Annotated[Dict[str, Any], Field(description="Object that provides annotation information")],
+    ) -> object:
+        # Run blocking work (database connection, file write) in a worker thread
+        await run_in_threadpool(lambda: ResponseCache().store_callback(body))
+        return 'received!'
 

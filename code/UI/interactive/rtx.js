@@ -2196,7 +2196,10 @@ function render_response(respObj,dispjson) {
         document.getElementById("summary_container").innerHTML += "<h2>Summary not available for this query</h2>";
 
 
-    if (respObj.additional_properties && respObj.additional_properties.query_plan) {
+    var query_plan = respObj.query_plan ||
+        (respObj.additional_properties && respObj.additional_properties.query_plan) ||
+        (respObj.query_options && respObj.query_options.query_plan);
+    if (query_plan) {
         var div = document.createElement("div");
 	div.className = 'statushead';
 	div.append("Expansion Results");
@@ -2207,7 +2210,7 @@ function render_response(respObj,dispjson) {
 	div.append(document.createElement("br"));
         document.getElementById("queryplan_container").append(div);
 
-	div.append(render_queryplan_table(respObj.additional_properties.query_plan));
+	div.append(render_queryplan_table(query_plan));
 	div.append(document.createElement("br"));
     }
 

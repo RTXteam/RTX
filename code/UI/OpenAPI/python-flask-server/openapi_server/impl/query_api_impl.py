@@ -44,6 +44,7 @@ import traceback
 from fastapi import Response
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
+from starlette.background import BackgroundTask
 from typing import Callable, Iterator
 import setproctitle
 
@@ -63,6 +64,20 @@ import ARAX_query  # pylint: disable=import-outside-toplevel,import-error,wrong-
 
 def eprint(*args, **kwargs):
     print(*args, file=sys.stderr, **kwargs)
+
+async def _stream_from_child_and_close(read_fo):
+    """Relay a forked child's output, then close our end of the pipe. Starlette never closes a sync
+    iterator when the client disconnects, so without this the child would block forever writing to the
+    pipe; closing it makes the child's next write raise SIGPIPE, and the child exits."""
+    try:
+        while True:
+            line = await run_in_threadpool(read_fo.readline)
+            if not line:
+                break
+            yield line
+    finally:
+        read_fo.close()
+
 
 def child_receive_sigpipe(signal_number, _):
     if signal_number == signal.SIGPIPE:
@@ -170,6 +185,9 @@ class ImplQueryApi(BaseQueryApi):
         # Note that we never even get here if the query is not schema-valid JSON
 
         query = dict(query)
+        # ARAX expects each workflow operation as a plain dict; FastAPI gives us oneOf wrapper objects
+        if query.get('workflow'):
+            query['workflow'] = [operation.to_dict() for operation in query['workflow']]
 
         #### Record the remote IP address in the query for now so it is available downstream
         query['remote_address'] = get_remote_address()
@@ -192,7 +210,14 @@ class ImplQueryApi(BaseQueryApi):
                     self._run_query_and_return_json_generator_stream,
                     child_rlimit
                 )
-            resp_obj = StreamingResponse(json_generator, media_type="text/event-stream")
+            background = None
+            if fork_mode:
+                read_fo = json_generator
+                json_generator = _stream_from_child_and_close(read_fo)
+                # Starlette runs the background task after the response ends, including when the client
+                # disconnects (it cancels the stream then, so the generator's finally may never run)
+                background = BackgroundTask(read_fo.close)
+            resp_obj = StreamingResponse(json_generator, media_type="text/event-stream", background=background)
 
         else:
             if not fork_mode:
@@ -217,6 +242,8 @@ class ImplQueryApi(BaseQueryApi):
             status_dict = json.loads(status_line)
             http_status = status_dict['__http_status__']
             response_serialized_str = await run_in_threadpool(next, json_generator)
+            if fork_mode:
+                json_generator.close()  # done with the child's pipe
             resp_obj = Response(response_serialized_str, status_code=http_status, media_type="application/json")
 
         return resp_obj

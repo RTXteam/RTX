@@ -735,7 +735,7 @@ class ARAXMessenger:
         qpath = QPath.model_construct()
         if parameters['key'] is not None:
             key = parameters['key']
-            if key in message.query_graph.paths:
+            if key in (message.query_graph.paths or {}):
                 response.error(f"Duplicate key '{key}' specified when trying to create a new QPath", error_code="QPathDuplicateKey")
                 return response
         else:

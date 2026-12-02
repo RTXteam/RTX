@@ -583,10 +583,15 @@ class InferUtilities:
                             if attr_key in self._EXTRAS_SKIP_KEYS or not attr_val:
                                 continue
                             if attr_key in _QUALIFIER_TYPES:
-                                qualifier_value = attr_val if isinstance(attr_val, str) else str(attr_val)
-                                edge_qualifier_list.append(
-                                    Qualifier(qualifier_type_id=f"biolink:{attr_key}", qualifier_value=qualifier_value)
-                                )
+                                # A qualifier value may come as a list (e.g. ['UBERON:123'] or ['']); emit one
+                                # Qualifier per non-blank value rather than the list's Python repr
+                                qualifier_values = attr_val if isinstance(attr_val, (list, tuple, set)) else [attr_val]
+                                for qualifier_value in qualifier_values:
+                                    qualifier_value = str(qualifier_value).strip()
+                                    if qualifier_value:
+                                        edge_qualifier_list.append(
+                                            Qualifier(qualifier_type_id=f"biolink:{attr_key}", qualifier_value=qualifier_value)
+                                        )
                             else:
                                 edge_attribute_list.append(
                                     Attribute(attribute_source=primary_knowledge_source, attribute_type_id=f"biolink:{attr_key}", value=attr_val)

@@ -1,7 +1,8 @@
 <VirtualHost *:80>
 	# ARAX Apache Configuration
 	# Standardized to use "path stripping" pattern for all dev endpoints
-	# This means: DEVAREA prefix exists only in public URLs, not in Flask routes
+	# This means: DEVAREA prefix exists only in public URLs, not in the ARAX server's routes
+	# (each server's app_server_config.json sets root_path to its prefix, so /docs and openapi.json work)
 	# Benefit: Single openapi.yaml works across all environments
 	
 	ServerAdmin webmaster@localhost
@@ -31,12 +32,12 @@
 	# ========================================================================
 	# DEVELOPMENT ENDPOINTS (DEVAREA prefix stripped at proxy)
 	# ========================================================================
-	# Pattern: External URL has /DEVAREA prefix, Flask sees generic /api/arax/v1.4
+	# Pattern: External URL has /DEVAREA prefix, the app sees generic /api/arax/v2.0
 	# This allows a single openapi.yaml to work across all environments
 	
 	# TEST endpoint
 	# Changed from: ProxyPass "http://localhost:5002/test/api/arax/v1.4"
-	# Now strips /test prefix so Flask only sees /api/arax/v1.4
+	# Now strips /test prefix so the app only sees /api/arax/v2.0
 	<Location "/test/api/arax/v2.0">
 		ProxyPass "http://localhost:5002/api/arax/v2.0"
 		ProxyPassReverse "http://localhost:5002/api/arax/v2.0"
@@ -48,12 +49,11 @@
 	<Location "/beta/api/arax/v2.0">
 		ProxyPass "http://localhost:5003/api/arax/v2.0"
 		ProxyPassReverse "http://localhost:5003/api/arax/v2.0"
-		Header add Access-Control-Allow-Origins "*"
 		Header add Access-Control-Allow-Headers "Content-Type"
 		Header add Access-Control-Allow-Methods "GET, POST, OPTIONS"
 	</Location>
 
-	# LEGACY endpoint (last-kg2-arax-branch, served from venv-legacy-arax)
+	# LEGACY endpoint: TRAPI 1.6 at /api/arax/v1.4 (last-v1.4-arax-branch, served from venv-legacy-arax)
 	<Location "/legacy/api/arax/v1.4">
 		ProxyPass "http://localhost:5006/api/arax/v1.4"
 		ProxyPassReverse "http://localhost:5006/api/arax/v1.4"
@@ -66,14 +66,13 @@
 	<Location "/devED/api/arax/v2.0">
 		ProxyPass "http://localhost:5001/api/arax/v2.0"
 		ProxyPassReverse "http://localhost:5001/api/arax/v2.0"
-		Header add Access-Control-Allow-Origins "*"
 		Header add Access-Control-Allow-Headers "Content-Type"
 		Header add Access-Control-Allow-Methods "GET, POST, OPTIONS"
 	</Location>
 	
 	# DEVLM endpoint
 	# Changed from: ProxyPass "http://localhost:5004/devLM/api/arax/v1.4"
-	# Now strips /devLM prefix so Flask only sees /api/arax/v1.4
+	# Now strips /devLM prefix so the app only sees /api/arax/v2.0
 	<Location "/devLM/api/arax/v2.0">
 		ProxyPass "http://localhost:5004/api/arax/v2.0"
 		ProxyPassReverse "http://localhost:5004/api/arax/v2.0"
@@ -82,9 +81,7 @@
 	</Location>
 	
 	# SHEPHERD endpoint
-	# Port: 5005 (moved from 5008 to avoid conflict with KG2)
-	# Currently uses pass-through pattern (keeps /shepherd prefix)
-	# TODO: Update openapi.yaml to remove /shepherd prefix, then change to stripping pattern like beta
+	# Port: 5005 (moved from 5008 to avoid conflict with KG2); strips the /shepherd prefix like the others
 	<Location "/shepherd/api/arax/v2.0">
 		ProxyPass "http://localhost:5005/api/arax/v2.0"
 		ProxyPassReverse "http://localhost:5005/api/arax/v2.0"

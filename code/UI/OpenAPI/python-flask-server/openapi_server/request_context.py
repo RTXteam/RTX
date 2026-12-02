@@ -101,12 +101,14 @@ def compute_public_api_base(request: Request) -> str | None:
     forwarded_host = _first(request.headers.get("x-forwarded-host"))
     forwarded_proto = _first(request.headers.get("x-forwarded-proto"))
     forwarded_prefix = request.headers.get("x-forwarded-prefix")
+    # The instance's configured root_path (app_server_config.json) is the prefix the proxy strips
+    configured_root_path = request.scope.get("root_path") or None
 
     if forwarded_host:
         host = forwarded_host
         # the public site is HTTPS; a proxy that terminates TLS may not say so
         scheme = forwarded_proto or "https"
-        prefix = forwarded_prefix if forwarded_prefix is not None else _instance_prefix()
+        prefix = forwarded_prefix if forwarded_prefix is not None else (configured_root_path or _instance_prefix())
         domain = _deployment_domain() if _is_loopback(host) else None
         if domain:
             # an internal hop's address, not the public one (see the docstring)
@@ -115,9 +117,11 @@ def compute_public_api_base(request: Request) -> str | None:
     else:
         host = request.url.netloc
         scheme = forwarded_proto or request.url.scheme
-        prefix = forwarded_prefix or ""
+        prefix = forwarded_prefix or configured_root_path or ""
 
     prefix = "/" + prefix.strip("/") if prefix.strip("/") else ""
+    if prefix and api_root.startswith(prefix + "/"):
+        prefix = ""  # the request path already carries the prefix
     return f"{scheme}://{host}{prefix}{api_root}"
 
 

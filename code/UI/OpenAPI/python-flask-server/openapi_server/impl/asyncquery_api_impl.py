@@ -34,6 +34,9 @@ class ImplAsyncqueryApi(BaseAsyncqueryApi):
         """Accept a query for asynchronous processing; the Response is sent to the callback when done"""
 
         query = dict(async_query)
+        # ARAX expects each workflow operation as a plain dict; FastAPI gives us oneOf wrapper objects
+        if query.get('workflow'):
+            query['workflow'] = [operation.to_dict() for operation in query['workflow']]
 
         #### Record the remote IP address in the query for now so it is available downstream
         query['remote_address'] = get_remote_address()
@@ -44,6 +47,8 @@ class ImplAsyncqueryApi(BaseAsyncqueryApi):
         envelope = await run_in_threadpool(araxq.query_return_message, query, 'asynchronous')
 
         job_id = getattr(araxq.response, 'job_id', None)
+        if envelope.status != 'Running':
+            job_id = None  # the query was rejected before it started, so there's no job to follow
         http_status = getattr(envelope, '_http_status', 200)
         async_response = AsyncQueryResponse(status=envelope.status,
                                             description=envelope.description,

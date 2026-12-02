@@ -84,6 +84,11 @@ class OperationAnnotateRunnerParametersOneOf(BaseModel):
         if not isinstance(obj, dict):
             return cls.model_validate(obj)
 
+        # HAND EDIT: reject keys this oneOf variant doesn't define, so e.g. an allowlist doesn't also
+        # match the denylist variant ("multiple matches"). Re-apply if the models are regenerated.
+        unknown_keys = set(obj) - {'allowlist'}
+        if unknown_keys:
+            raise ValueError(f"Unexpected keys: {sorted(unknown_keys)}")
         _obj = cls.model_validate({
             "allowlist": obj.get("allowlist")
         })

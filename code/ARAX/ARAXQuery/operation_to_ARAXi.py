@@ -70,13 +70,13 @@ class WorkflowToARAXi:
         ARAXi = []
         if len(query_graph['nodes']) >= 3:
             response.warning("This query graph has 3 or more nodes. This may take a while")
-        nodes_keys_with_categories = [key for key,node in query_graph['nodes'].items() if node['categories'] is not None]
+        nodes_keys_with_categories = [key for key,node in query_graph['nodes'].items() if node.get('categories')]
         qnode_pairs = itertools.combinations(nodes_keys_with_categories,2)
         # Each virtual relation label becomes one virtual qedge, so every qnode pair gets its own label
         for source, target in itertools.combinations(query_graph['nodes'].keys(), 2):
             ARAXi.append(f"overlay(action=compute_ngd,default_value=inf,virtual_relation_label=connect_knodes_ngd_{source}_{target},subject_qnode_key={source},object_qnode_key={target})")
         # Fisher's exact test needs a qedge connecting the two qnodes
-        qedge_qnode_pairs = {frozenset((qedge['subject'], qedge['object'])) for qedge in query_graph['edges'].values()}
+        qedge_qnode_pairs = {frozenset((qedge['subject'], qedge['object'])) for qedge in (query_graph.get('edges') or {}).values()}
         for qnode_pair in qnode_pairs:
             if frozenset(qnode_pair) not in qedge_qnode_pairs:
                 continue

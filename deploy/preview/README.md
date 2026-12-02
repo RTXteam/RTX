@@ -137,7 +137,7 @@ described in **What /redeploy does** below.
   |    nginx -t && systemctl reload nginx                       |
   |         |                                                   |
   |         v                                                   |
-  |    poll http://127.0.0.1:12853/api/arax/v1.4/status         |
+  |    poll http://127.0.0.1:12853/api/arax/v2.0/status         |
   |    write /var/www/arax-preview/data/2853/state.json         |
   |      (written before the build too, so the card shows up    |
   |       on /previews/ while the image is still building)      |
@@ -154,7 +154,7 @@ described in **What /redeploy does** below.
 ```
 
 Inside the container, apache serves the ARAX UI from the checked out repository and proxies
-`/api/arax/v1.4` to the Flask service on port 5000. The UI asks for its API with a relative
+`/api/arax/v2.0` to the ARAX service on port 5000. The UI asks for its API with a relative
 path, so it does not care that nginx stripped a prefix in front of it.
 
 ## What `/redeploy` does
@@ -354,7 +354,7 @@ container. A card carries the pull request number linked to GitHub and the `RTXt
 path, the branch and the short commit linked to the commit, the full preview URL with the
 loopback address next to it in dim, which comment started the run, when the container was created,
 and whether it is running. The health dot next to the pull request is live: the page asks each
-preview for its `/api/arax/v1.4/status` when it loads and turns green or red.
+preview for its `/api/arax/v2.0/status` when it loads and turns green or red.
 
 Under that is one row per stage. The stages are the deploy itself, the smoke test, pytest and the
 live queries, in the order they run:

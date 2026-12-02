@@ -362,7 +362,7 @@ class ResponseCache:
                     datetime_now = str(datetime.now())
                     if DEBUG:
                         print(f"DEBUG: Datetime now is: {datetime_now}")
-                        print(f"DEBUG: Cutover date is: {bucket_config['S3BucketMigrationDatetime']}")
+                        print(f"DEBUG: Cutover date is: {bucket_config.get('S3BucketMigrationDatetime')}")
                     buckets = {
                         'old': { 'region_name': 'us-west-2', 'bucket_name': 'arax-response-storage' },
                         'new': { 'region_name': 'us-east-1', 'bucket_name': 'arax-response-storage-2' }
@@ -371,7 +371,9 @@ class ResponseCache:
                     for attempt in  [ 'expected_bucket', 'other_bucket' ]:
 
                         if attempt == 'expected_bucket':
-                            if datetime_now > bucket_config['S3BucketMigrationDatetime']:
+                            # Without a configured cutover date, look in the new bucket first (the old one is tried next)
+                            cutover_datetime = bucket_config.get('S3BucketMigrationDatetime')
+                            if cutover_datetime is None or datetime_now > cutover_datetime:
                                 bucket_tag = 'new'
                                 if DEBUG:
                                     print(f"DEBUG: Since we're after the cutover date, use {bucket_tag} " +
@@ -894,7 +896,7 @@ class ResponseCache:
         data_dir = os.path.dirname(os.path.abspath(__file__)) + '/../../../data/callbacks'
         if not os.path.exists(data_dir):
             try:
-                os.mkdir(data_dir)
+                os.makedirs(data_dir, exist_ok=True)
             except:
                 eprint(f"ERROR: Unable to create dir {data_dir}")
                 return

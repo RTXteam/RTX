@@ -572,15 +572,7 @@ def test_qualified_regulates_query():
                          #                                                     # Uncomment to test in KG2.8.5
                          "biolink:object_aspect_qualifier": "activity"}
                     ],
-                    "attributes": [
-                        {
-                            "id": "knowledge_source",
-                            "name": "knowledge source",
-                            "value": ["infores:retriever"],
-                            "operator": "==",
-                            "not": False
-                        }
-                    ]
+                    "sources": {"behavior": "ALLOW", "values": ["infores:retriever"]}
                 }
             }
         }
@@ -651,15 +643,8 @@ def test_edge_constraints():
                 "e00": {
                     "object": "n00",
                     "subject": "n01",
-                    "constraints": {"attributes": [
-                        {
-                            "id": "knowledge_source",
-                            "name": "knowledge source",
-                            "value": ["infores:retriever","infores:arax","infores:drugbank"],
-                            "operator": "==",
-                            "not": False
-                        }
-                    ]}
+                    "constraints": {"sources": {"behavior": "ALLOW",
+                                                "values": ["infores:retriever","infores:arax","infores:drugbank"]}}
                 }
             }
         }
@@ -1051,15 +1036,7 @@ def test_no_query_ids_issue():
                 "predicates": [
                     "biolink:expresses"
                 ],
-                "constraints": {"attributes": [
-                    {
-                        "id": "knowledge_source",
-                        "name": "knowledge source",
-                        "value": ["infores:connections-hypothesis"],
-                        "operator": "==",
-                        "not": False
-                    }
-                ]}
+                "constraints": {"sources": {"behavior": "ALLOW", "values": ["infores:connections-hypothesis"]}}
             }
         }
     }
@@ -1185,14 +1162,7 @@ def test_treats_patch_issue_2328_a():
                 "subject": "chemical",
                 "predicates": ["biolink:treats"],
                 "knowledge_type": "inferred",
-                "constraints": {"attributes": [
-                    {
-                        "id": "knowledge_source",
-                        "name": "knowledge source",
-                        "value": ["infores:arax"],
-                        "operator": "=="
-                    }
-                ]}
+                "constraints": {"sources": {"behavior": "ALLOW", "values": ["infores:arax"]}}
             }
         }
     }

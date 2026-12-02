@@ -30,7 +30,9 @@ class ImplAsyncqueryStatusApi(BaseAsyncqueryStatusApi):
 
         # read it here, on the request's own context, and hand it to the worker thread
         api_base_url = get_public_api_base()
-        status_response = await run_in_threadpool(ARAXQueryTracker().get_job_status, job_id, api_base_url)
+        # Create the tracker in the worker thread too: connecting to its database blocks
+        status_response = await run_in_threadpool(
+            lambda: ARAXQueryTracker().get_job_status(job_id, api_base_url))
         if status_response is None:
             return JSONResponse(content={"detail": "Query tracker is not available"}, status_code=500)
         if status_response.status == 'UnknownJobId':

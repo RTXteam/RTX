@@ -81,7 +81,7 @@ Options:
   -help              Show this help
 
 Note: there is intentionally no 'legacy' endpoint. /legacy runs on its own branch
-(last-kg2-arax-branch) and its own venv (/mnt/data/python/venv-legacy-arax); it must
+(last-v1.4-arax-branch) and its own venv (/mnt/data/python/venv-legacy-arax); it must
 not be redeployed with this script's master + --break-system-packages assumptions.
 
 What it does for each endpoint:

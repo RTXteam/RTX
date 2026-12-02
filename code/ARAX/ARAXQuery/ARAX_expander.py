@@ -63,10 +63,8 @@ class ARAXExpander:
         self.rtxc = RTXConfiguration()
         # Keep record of which constraints we support (format is: {constraint_id: {operator: {values}}})
         self.supported_qnode_attribute_constraints = {"biolink:highest_FDA_approval_status": {"==": {"regular approval"}}}
-        self.supported_qedge_attribute_constraints = {"biolink:evidence_count": {">": "*", "<": "*", "==": "*"},
-                                                      "knowledge_source": {"==": "*"},
-                                                      "primary_knowledge_source": {"==": "*"},
-                                                      "aggregator_knowledge_source": {"==": "*"}}
+        # Knowledge source constraints are given via QEdge.constraints.sources (ALLOW/DENY) in TRAPI 2.0
+        self.supported_qedge_attribute_constraints = {"biolink:evidence_count": {">": "*", "<": "*", "==": "*"}}
         # NOTE: nothing in the code-base seems to reference self.supported_qedge_qualifier_constraints;
         #       that makes me wonder if there is a bug, and if we should be using this attribute, somewhere? (SAR):
         self.supported_qedge_qualifier_constraints = {"biolink:qualified_predicate", "biolink:object_direction_qualifier",
@@ -245,9 +243,14 @@ class ARAXExpander:
             if qedge.constraints and qedge.constraints.attributes:
                 for constraint in qedge.constraints.attributes:
                     if not self.is_supported_constraint(constraint, self.supported_qedge_attribute_constraints):
+                        hint = ""
+                        if constraint.id in {"knowledge_source", "primary_knowledge_source",
+                                             "aggregator_knowledge_source"}:
+                            hint = (" In TRAPI 2.0, knowledge source constraints go in constraints.sources "
+                                    "(behavior ALLOW or DENY), not in constraints.attributes.")
                         log.error(f"Unsupported constraint(s) detected on qedge {qedge_key}: \n{constraint}\n"
                                   f"Don't know how to handle! Supported qedge constraints are: "
-                                  f"{self.supported_qedge_attribute_constraints}", error_code="UnsupportedConstraint")
+                                  f"{self.supported_qedge_attribute_constraints}.{hint}", error_code="UnsupportedConstraint")
 
         if response.status != 'OK':
             return response
@@ -796,11 +799,11 @@ class ARAXExpander:
             if qnode.constraints:
                 for constraint in qnode.constraints:
                     if constraint.id == "biolink:highest_FDA_approval_status" and constraint.operator == "==" and constraint.value == "regular approval":
-                        log.info(f"Applying qnode {qnode_key} constraint: {'NOT ' if constraint._not else ''}"
+                        log.info(f"Applying qnode {qnode_key} constraint: {'NOT ' if constraint.var_not else ''}"
                                  f"biolink:highest_FDA_approval_status == regular approval")
                         fda_approved_drug_ids = self._load_fda_approved_drug_ids()
                         answer_node_ids = set(overarching_kg.nodes_by_qg_id[qnode_key])
-                        if constraint._not:
+                        if constraint.var_not:
                             nodes_to_remove = answer_node_ids.intersection(fda_approved_drug_ids)
                         else:
                             nodes_to_remove = answer_node_ids.difference(fda_approved_drug_ids)
