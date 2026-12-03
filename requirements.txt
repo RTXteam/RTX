@@ -20,7 +20,7 @@ pycryptodome==3.23.0
 tomark==0.1.4
 md-toc==8.1.4
 pickledb==0.9.2
-pytest==8.1.1
+pytest==9.0.3
 joblib==1.2.0
 PyYAML==6.0.3
 ujson==5.4.0
