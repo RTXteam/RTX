@@ -86,6 +86,85 @@ class InferUtilities:
         self.bh = get_biolink_helper()
 
     @staticmethod
+    def _build_node_attributes(node_info) -> list:
+        """Build TRAPI Attribute objects from a NodeInfo's extra_attributes.
+
+        The NODE_MAPPING_TABLE stores additional node properties (equivalent_identifiers,
+        information_content, description, taxon, etc.) in a JSON extra_attributes column.
+        This method converts them into proper TRAPI Attribute objects.
+
+        Args:
+            node_info: NodeInfo namedtuple with an extra_attributes field.
+
+        Returns:
+            List of Attribute objects. Empty list if no extras.
+        """
+        if not node_info or not node_info.extra_attributes:
+            return []
+        extras = node_info.extra_attributes
+        if isinstance(extras, str):
+            try:
+                extras = json.loads(extras)
+            except (json.JSONDecodeError, TypeError):
+                return []
+        if not isinstance(extras, dict):
+            return []
+
+        attributes = []
+        for key, value in extras.items():
+            if value is None:
+                continue
+            attributes.append(
+                Attribute(
+                    attribute_type_id=f"biolink:{key}",
+                    value=value,
+                    attribute_source="infores:arax"
+                )
+            )
+        return attributes
+
+    def _build_edge_attributes_and_qualifiers(self, edge_info, extras, primary_knowledge_source):
+        """Build TRAPI Attribute and Qualifier objects from an EdgeInfo's metadata.
+
+        Processes the EdgeInfo's category and its pre-parsed extra_attributes dict to
+        produce properly typed TRAPI objects.  Keys in _EXTRAS_SKIP_KEYS are skipped
+        (handled elsewhere), recognised qualifier types become Qualifier objects, and
+        everything else becomes Attribute objects.
+
+        Args:
+            edge_info: EdgeInfo namedtuple.
+            extras: Pre-parsed extras dict from _parse_edge_extras().
+            primary_knowledge_source: Primary knowledge source infores CURIE.
+
+        Returns:
+            Tuple of (attribute_list, qualifier_list).
+        """
+        edge_attribute_list = [
+            Attribute(original_attribute_name="created_datetime", value="2026-09-28", attribute_type_id="metatype:Datetime"),
+        ]
+        edge_qualifier_list = []
+        if edge_info.category:
+            edge_attribute_list.append(
+                Attribute(attribute_source=primary_knowledge_source, attribute_type_id="biolink:category", value=edge_info.category)
+            )
+        for attr_key, attr_val in extras.items():
+            if attr_key in self._EXTRAS_SKIP_KEYS or not attr_val:
+                continue
+            if attr_key in _QUALIFIER_TYPES:
+                qualifier_values = attr_val if isinstance(attr_val, (list, tuple, set)) else [attr_val]
+                for qualifier_value in qualifier_values:
+                    qualifier_value = str(qualifier_value).strip()
+                    if qualifier_value:
+                        edge_qualifier_list.append(
+                            Qualifier(qualifier_type_id=f"biolink:{attr_key}", qualifier_value=qualifier_value)
+                        )
+            else:
+                edge_attribute_list.append(
+                    Attribute(attribute_source=primary_knowledge_source, attribute_type_id=f"biolink:{attr_key}", value=attr_val)
+                )
+        return edge_attribute_list, edge_qualifier_list
+
+    @staticmethod
     def _parse_edge_extras(edge_info):
         """Parse the extra_attributes JSON from an EdgeInfo into a dict."""
         if not edge_info.extra_attributes:
@@ -344,7 +423,7 @@ class InferUtilities:
                     message.knowledge_graph.nodes[curie] = Node(
                         name=name if name else info.name,
                         categories=resolved_categories,
-                        attributes=[]
+                        attributes=InferUtilities._build_node_attributes(info)
                     )
                     message.knowledge_graph.nodes[curie]._qnode_keys = [qnode_key]
 
@@ -388,16 +467,16 @@ class InferUtilities:
             drug_qnode_key = response.envelope.message.query_graph.edges[qedge_id].subject
             disease_qnode_key = response.envelope.message.query_graph.edges[qedge_id].object
             if drug_curie and disease_curie:
-                message.knowledge_graph.nodes[query_drug_curie] = Node(name=query_drug_name, categories=query_drug_categories, attributes=[])
+                message.knowledge_graph.nodes[query_drug_curie] = Node(name=query_drug_name, categories=query_drug_categories, attributes=self._build_node_attributes(query_drug_info))
                 message.knowledge_graph.nodes[query_drug_curie]._qnode_keys = [drug_qnode_key]
-                message.knowledge_graph.nodes[query_disease_curie] = Node(name=query_disease_name, categories=query_disease_categories, attributes=[])
+                message.knowledge_graph.nodes[query_disease_curie] = Node(name=query_disease_name, categories=query_disease_categories, attributes=self._build_node_attributes(query_disease_info))
                 message.knowledge_graph.nodes[query_disease_curie]._qnode_keys = [disease_qnode_key]
             elif drug_curie:
-                message.knowledge_graph.nodes[query_drug_curie] = Node(name=query_drug_name, categories=query_drug_categories, attributes=[])
+                message.knowledge_graph.nodes[query_drug_curie] = Node(name=query_drug_name, categories=query_drug_categories, attributes=self._build_node_attributes(query_drug_info))
                 message.knowledge_graph.nodes[query_drug_curie]._qnode_keys = [drug_qnode_key]
                 message.query_graph.nodes[disease_qnode_key].categories = ['biolink:Disease', 'biolink:PhenotypicFeature']
             elif disease_curie:
-                message.knowledge_graph.nodes[query_disease_curie] = Node(name=query_disease_name, categories=query_disease_categories, attributes=[])
+                message.knowledge_graph.nodes[query_disease_curie] = Node(name=query_disease_name, categories=query_disease_categories, attributes=self._build_node_attributes(query_disease_info))
                 message.knowledge_graph.nodes[query_disease_curie]._qnode_keys = [disease_qnode_key]
                 message.query_graph.nodes[drug_qnode_key].categories = ['biolink:Drug', 'biolink:SmallMolecule', 'biolink:ChemicalEntity']
 
@@ -416,7 +495,7 @@ class InferUtilities:
                     name = node_info.name
                     essence_scores[name] = node_id_to_score[canonical_id]
                     if canonical_id not in message.knowledge_graph.nodes:
-                        message.knowledge_graph.nodes[canonical_id] = Node(name=name, categories=categories, attributes=[])
+                        message.knowledge_graph.nodes[canonical_id] = Node(name=name, categories=categories, attributes=InferUtilities._build_node_attributes(node_info))
                         message.knowledge_graph.nodes[canonical_id]._qnode_keys = [node_role_key]
                     # Add the edge to the knowledge graph
                     treat_score = node_id_to_score[canonical_id]
@@ -545,7 +624,7 @@ class InferUtilities:
                     subject_name = subject_node_info.name
                     subject_categories = subject_node_info.category
                     if subject_curie not in message.knowledge_graph.nodes:
-                        message.knowledge_graph.nodes[subject_curie] = Node(name=subject_name, categories=subject_categories, attributes=[])
+                        message.knowledge_graph.nodes[subject_curie] = Node(name=subject_name, categories=subject_categories, attributes=self._build_node_attributes(subject_node_info))
                         message.knowledge_graph.nodes[subject_curie]._qnode_keys = [subject_qnode_key]
                     elif subject_qnode_key not in message.knowledge_graph.nodes[subject_curie]._qnode_keys:
                         message.knowledge_graph.nodes[subject_curie]._qnode_keys.append(subject_qnode_key)
@@ -558,7 +637,7 @@ class InferUtilities:
                     object_name = object_node_info.name
                     object_categories = object_node_info.category
                     if object_curie not in message.knowledge_graph.nodes:
-                        message.knowledge_graph.nodes[object_curie] = Node(name=object_name, categories=object_categories, attributes=[])
+                        message.knowledge_graph.nodes[object_curie] = Node(name=object_name, categories=object_categories, attributes=self._build_node_attributes(object_node_info))
                         message.knowledge_graph.nodes[object_curie]._qnode_keys = [object_qnode_key]
                     elif object_qnode_key not in message.knowledge_graph.nodes[object_curie]._qnode_keys:
                         message.knowledge_graph.nodes[object_curie]._qnode_keys.append(object_qnode_key)
@@ -571,31 +650,9 @@ class InferUtilities:
                     for edge_info in edges_info[i]:
                         extras = self._parse_edge_extras(edge_info)
                         primary_knowledge_source = self._get_primary_knowledge_source(extras)
-                        edge_attribute_list = [
-                            Attribute(original_attribute_name="created_datetime", value="2026-09-28", attribute_type_id="metatype:Datetime"),
-                        ]
-                        edge_qualifier_list = []
-                        if edge_info.category:
-                            edge_attribute_list.append(
-                                Attribute(attribute_source=primary_knowledge_source, attribute_type_id="biolink:category", value=edge_info.category)
-                            )
-                        for attr_key, attr_val in extras.items():
-                            if attr_key in self._EXTRAS_SKIP_KEYS or not attr_val:
-                                continue
-                            if attr_key in _QUALIFIER_TYPES:
-                                # A qualifier value may come as a list (e.g. ['UBERON:123'] or ['']); emit one
-                                # Qualifier per non-blank value rather than the list's Python repr
-                                qualifier_values = attr_val if isinstance(attr_val, (list, tuple, set)) else [attr_val]
-                                for qualifier_value in qualifier_values:
-                                    qualifier_value = str(qualifier_value).strip()
-                                    if qualifier_value:
-                                        edge_qualifier_list.append(
-                                            Qualifier(qualifier_type_id=f"biolink:{attr_key}", qualifier_value=qualifier_value)
-                                        )
-                            else:
-                                edge_attribute_list.append(
-                                    Attribute(attribute_source=primary_knowledge_source, attribute_type_id=f"biolink:{attr_key}", value=attr_val)
-                                )
+                        edge_attribute_list, edge_qualifier_list = self._build_edge_attributes_and_qualifiers(
+                            edge_info, extras, primary_knowledge_source
+                        )
                         retrieval_source = self._build_retrieval_sources(extras, kp=self.kp)
                         # TRAPI 2.0 requires sources, knowledge_level, and agent_type at construction
                         new_edge = Edge(subject=subject_curie, object=object_curie, predicate=predicate,
