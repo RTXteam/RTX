@@ -938,7 +938,10 @@ components:
           type: string
           examples:
             - 4.4.0
-          description: Version label of the Biolink model used in this document
+          description: >-
+            Version label of the Biolink model used in this document.
+            This SHOULD be provided and SHOULD match the version used by the
+            tool in producing this response.
         data_release_versions:
           description: Versions of data sources used in this document.
           type: object
@@ -992,6 +995,7 @@ components:
       additionalProperties: true
       required:
         - message
+        - schema_version
     Message:
       description: >-
         The message object holds the main content of a Query or a Response in
@@ -1263,8 +1267,8 @@ components:
       type: object
       description: >-
         An EdgeBinding object defines all relevant KnowledgeGraph Edge mappings,
-        identified by the corresponding 'id' object key identifier of the
-        Edge within the knowledge graph. Instances of EdgeBinding may include
+        identified by the corresponding object key identifiers of the
+        Edges within the knowledge graph. Instances of EdgeBinding may include
         extra annotation (such annotation is not yet fully standardized).
         EdgeBindings are captured within a specific reasoner's Analysis
         object because the Edges in the KnowledgeGraph that get bound to
