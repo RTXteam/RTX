@@ -113,6 +113,9 @@ class KnowledgeSourceMetadata:
                                             "subject": subject,
                                             "object": obj,
                                             "predicate": predicate,
+                                            # TRAPI 2.0 MetaEdge.sources: the KP's meta map doesn't say which
+                                            # knowledge sources are behind it, so name the KP itself
+                                            "sources": [kp_name],
                                             "knowledge_types": ["lookup"], #TRAPI 1.4 compliance direct lookup of existing knowledge from the knowledge graph
                                             "attributes": [
                                                 {
@@ -155,6 +158,11 @@ class KnowledgeSourceMetadata:
         for edge in meta_kg.get('edges', []):
             if 'knowledge_types' not in edge:
                 edge['knowledge_types'] = ['lookup']
+            # ARAX also answers knowledge_type 'inferred' treats queries itself, via xDTD (see
+            # ARAX_expander.get_inferred_answers), so advertise that
+            if edge.get('predicate') in ('biolink:treats', 'biolink:ameliorates') \
+                    and 'inferred' not in edge['knowledge_types']:
+                edge['knowledge_types'] = list(edge['knowledge_types']) + ['inferred']
         
         # Ensure all nodes have attributes field (TRAPI 1.4 optional but useful)
         for node_data in meta_kg.get('nodes', {}).values():

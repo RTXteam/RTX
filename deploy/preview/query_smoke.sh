@@ -51,7 +51,7 @@ require_int "${PR}" "PR number"
 PREVIEW_UI_RTXJS="${PREVIEW_UI_RTXJS:-${REPO_ROOT}/code/UI/interactive/rtx.js}"
 PREVIEW_QUERY_BASE="${PREVIEW_QUERY_BASE:-$(preview_url "${PR}")}"
 # Trailing slash off, because the path below brings its own.
-QUERY_URL="${PREVIEW_QUERY_BASE%/}/api/arax/v1.4/query"
+QUERY_URL="${PREVIEW_QUERY_BASE%/}/api/arax/v2.0/query"
 
 export PREVIEW_UI_RTXJS PREVIEW_QUERY_BASE
 
