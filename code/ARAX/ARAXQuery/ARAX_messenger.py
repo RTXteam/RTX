@@ -70,6 +70,28 @@ class ARAXMessenger:
         return {"infores:arax": ",".join(tier0_builds)}
 
 
+    @staticmethod
+    def merge_data_release_versions(envelope: Response | None,
+                                    upstream_versions: dict | None) -> None:
+        """TRAPI 2.0: forward the data_release_versions of an upstream TRAPI response (e.g., Retriever's)
+        into ARAX's response envelope, as the TRAPI 2.0 migration guide asks. If a source is reported with
+        different versions, the distinct versions are joined with commas, like _get_data_release_versions
+        does for multiple Tier0 builds."""
+        if envelope is None or not isinstance(upstream_versions, dict):
+            return
+        merged = dict(getattr(envelope, 'data_release_versions', None) or {})
+        for source, version in upstream_versions.items():
+            if not isinstance(source, str) or not isinstance(version, str) or not version:
+                continue
+            known_versions = merged[source].split(",") if merged.get(source) else []
+            for one_version in version.split(","):
+                if one_version not in known_versions:
+                    known_versions.append(one_version)
+            merged[source] = ",".join(known_versions)
+        if merged:
+            envelope.data_release_versions = merged
+
+
     # #### Create a fresh ARAXResponse object as an envelple and fill with defaults
     def create_envelope(self, response, describe=False):
         """

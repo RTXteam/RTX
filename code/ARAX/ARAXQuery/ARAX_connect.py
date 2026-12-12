@@ -310,6 +310,8 @@ class ARAXConnect:
                 self.response.envelope.biolink_version = (
                     response_data.get("biolink_version") or self.response.envelope.biolink_version
                 )
+                ARAXMessenger.merge_data_release_versions(self.response.envelope,
+                                                          response_data.get("data_release_versions"))
                 self.response.data["xcrg_connect"] = True
                 self.response.total_results_count = len(response_data['message'].get("results") or [])
             else:
@@ -581,8 +583,15 @@ class ARAXConnect:
             return self.response
 
         self.response.envelope.message = ARAXMessenger().from_dict(xcrg_response["message"])
-        self.response.envelope.schema_version = xcrg_response.get("schema_version")
-        self.response.envelope.biolink_version = xcrg_response.get("biolink_version")
+        # Fall back to ARAX's own values: TRAPI 2.0 requires schema_version, so it must never become None
+        self.response.envelope.schema_version = (
+            xcrg_response.get("schema_version") or self.response.envelope.schema_version
+        )
+        self.response.envelope.biolink_version = (
+            xcrg_response.get("biolink_version") or self.response.envelope.biolink_version
+        )
+        ARAXMessenger.merge_data_release_versions(self.response.envelope,
+                                                  xcrg_response.get("data_release_versions"))
         self.response.total_results_count = len(xcrg_response["message"].get("results") or [])
         elapsed = round(time.time() - start)
         self.response.update_query_plan(
@@ -664,7 +673,11 @@ class ARAXConnect:
                 retriever_url.replace("query", "rehydrate"), headers=headers, json=payload, timeout=30
             )
             res.raise_for_status()
-            return res.json()["message"]["knowledge_graph"]
+            rehydrate_response = res.json()
+            # TRAPI 2.0: forward Retriever's data_release_versions into ARAX's response
+            ARAXMessenger.merge_data_release_versions(self.response.envelope,
+                                                      rehydrate_response.get("data_release_versions"))
+            return rehydrate_response["message"]["knowledge_graph"]
 
         except requests.exceptions.HTTPError as http_err:
             self.response.error(f"HTTP error occurred: {http_err}")

@@ -1,6 +1,6 @@
 openapi: 3.1.2
 info:
-  description: TRAPI 2.0.0-beta2 endpoint for the NCATS Biomedical Translator Reasoner called ARAX
+  description: TRAPI 2.0.0-beta3 endpoint for the NCATS Biomedical Translator Reasoner called ARAX
   version: 2.0.0
   title: ARAX Translator Reasoner - TRAPI 2.0.0
   contact:
@@ -57,7 +57,7 @@ info:
       url: >-
         https://github.com/NCATSTranslator/translator_extensions/blob/production/x-trapi/
 servers:
-- description: ARAX TRAPI 2.0.0-beta2 endpoint - development
+- description: ARAX TRAPI 2.0.0-beta3 endpoint - development
   url: https://arax.ncats.io/devED/api/arax/v2.0
   x-maturity: development
 externalDocs:
