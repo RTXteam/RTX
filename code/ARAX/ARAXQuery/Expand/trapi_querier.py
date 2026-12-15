@@ -612,6 +612,10 @@ class TRAPIQuerier:
                              f"Response was: {json.dumps(json_response, indent=4)}")
             return answer_kg, None
 
+        # TRAPI 2.0: forward the KP's data_release_versions (e.g., Retriever's) into ARAX's response
+        ARAXMessenger.merge_data_release_versions(self.log.envelope,
+                                                  json_response.get("data_release_versions"))
+
         arax_message = ARAXMessenger().from_dict(message)
 
         kg = arax_message.knowledge_graph

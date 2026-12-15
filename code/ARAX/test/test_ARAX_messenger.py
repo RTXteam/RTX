@@ -232,5 +232,39 @@ def test_add_qpath():
     assert response.error_code == 'QPathDuplicateKey'
 
 
+def test_merge_data_release_versions_forwards_upstream():
+    response = ARAXResponse()
+    ARAXMessenger().create_envelope(response)
+    envelope = response.envelope
+    envelope.data_release_versions = {"infores:arax": "tier0-20260928"}
+    ARAXMessenger.merge_data_release_versions(envelope, {"translator_kg": "1.0.2"})
+    assert envelope.data_release_versions == {"infores:arax": "tier0-20260928",
+                                              "translator_kg": "1.0.2"}
+    assert envelope.to_dict()["data_release_versions"]["translator_kg"] == "1.0.2"
+
+
+def test_merge_data_release_versions_joins_distinct_versions():
+    response = ARAXResponse()
+    ARAXMessenger().create_envelope(response)
+    envelope = response.envelope
+    envelope.data_release_versions = None
+    ARAXMessenger.merge_data_release_versions(envelope, {"translator_kg": "1.0.2"})
+    ARAXMessenger.merge_data_release_versions(envelope, {"translator_kg": "1.0.2"})
+    ARAXMessenger.merge_data_release_versions(envelope, {"translator_kg": "1.0.3"})
+    assert envelope.data_release_versions == {"translator_kg": "1.0.2,1.0.3"}
+
+
+def test_merge_data_release_versions_ignores_missing_or_bad_input():
+    response = ARAXResponse()
+    ARAXMessenger().create_envelope(response)
+    envelope = response.envelope
+    envelope.data_release_versions = {"infores:arax": "tier0-20260928"}
+    ARAXMessenger.merge_data_release_versions(envelope, None)
+    ARAXMessenger.merge_data_release_versions(envelope, ["not", "a", "dict"])
+    ARAXMessenger.merge_data_release_versions(envelope, {"bad_version": 5, "empty": ""})
+    ARAXMessenger.merge_data_release_versions(None, {"translator_kg": "1.0.2"})
+    assert envelope.data_release_versions == {"infores:arax": "tier0-20260928"}
+
+
 if __name__ == "__main__":
     pytest.main(['-v'])
